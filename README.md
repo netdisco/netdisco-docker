@@ -37,7 +37,17 @@ This runs the database, backend daemon, and web frontend listening on port 5000.
 
 The default configuration is available in `netdisco/config/deployment.yml`. The daemons automatically restart when you save changes to this file. Logs are available in `netdisco/logs/`.
 
-The web frontend is initally configured to allow unauthenticated access with full admin rights. We suggest you visit the `Admin -> User Management` menu item, and set `no_auth: false` in `deployment.yml`, to remove this guest account and set up authenticated user access.
+The web frontend asks for a login. Create the first user, an administrator, and see its password with:
+
+    docker compose exec netdisco-backend netdisco-do password -e admin -p admin
+
+Log in with it, then visit the `Admin -> User Management` menu item to add your own users. Without `-p admin`, the same command gives an existing user a new password.
+
+To run without logins, as earlier versions did by default, set `no_auth: true` in `deployment.yml` and create the user that everyone then is:
+
+    docker compose exec netdisco-backend netdisco-do password -e guest -p admin
+
+Everyone who can reach the web port is then an administrator.
 
 ###  Upgrading or Re-deploying
 

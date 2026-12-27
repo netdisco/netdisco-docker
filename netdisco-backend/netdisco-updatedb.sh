@@ -15,7 +15,16 @@ set -euo pipefail
 export PGDATABASE PGHOST PGPORT PGUSER PGPASSWORD \
   NETDISCO_DB_NAME NETDISCO_DB_HOST NETDISCO_DB_PORT NETDISCO_DB_USER NETDISCO_DB_PASS
 
-# the no_auth=true initial login user
+# a user is made at the first start if one is named here, or with no_auth: true,
+# when everyone is the user "guest". otherwise the first user is made with
+# netdisco-do (see below)
+# (asked of Netdisco, so that this agrees with it on what counts as true)
+if [ -n "${NETDISCO_ADMIN_USER:-}" ] \
+  || [ "$(perl -e 'use App::Netdisco; use Dancer ":script"; print setting("no_auth") ? 1 : 0' 2>/dev/null)" = "1" ]; then
+  MAKE_ADMIN_USER=1
+else
+  MAKE_ADMIN_USER=0
+fi
 : "${NETDISCO_ADMIN_USER:=guest}"
 
 export COL='\033[0;35m'
@@ -98,7 +107,12 @@ echo >&2 -e "${COL}netdisco-updatedb: importing OUI${NC}"
 
 echo >&2 -e "${COL}netdisco-updatedb: adding admin user if required and none exists${NC}"
 if [ "${DEPLOY_ADMIN_USER}" != "NO" ] && [ -z "$("${psql[@]}" -Atc "SELECT 1 FROM users WHERE admin LIMIT 1")" ]; then
-  "${psql[@]}" -c "INSERT INTO users (username, port_control, admin) VALUES ('${NETDISCO_ADMIN_USER}', true, true)"
+  if [ "${MAKE_ADMIN_USER}" -eq 1 ]; then
+    "${psql[@]}" -c "INSERT INTO users (username, port_control, admin) VALUES ('${NETDISCO_ADMIN_USER}', true, true)"
+  else
+    echo >&2 -e "${COL}netdisco-updatedb: there is no admin user yet. To make one and see its password,${NC}"
+    echo >&2 -e "${COL}netdisco-updatedb: run in the backend container: netdisco-do password -e admin -p admin${NC}"
+  fi
 fi
 
 echo >&2 -e "${COL}netdisco-updatedb: adding session key if none exists or it is in the older format${NC}"
