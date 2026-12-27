@@ -101,10 +101,20 @@ if [ "${DEPLOY_ADMIN_USER}" != "NO" ] && [ -z "$("${psql[@]}" -Atc "SELECT 1 FRO
   "${psql[@]}" -c "INSERT INTO users (username, port_control, admin) VALUES ('${NETDISCO_ADMIN_USER}', true, true)"
 fi
 
-echo >&2 -e "${COL}netdisco-updatedb: adding session key if none exists${NC}"
-if [ -z $("${psql[@]}" -Atc "SELECT 1 FROM sessions WHERE id = 'dancer_session_cookie_key'") ]; then
-  "${psql[@]}" -c "INSERT INTO sessions (id, a_session) VALUES ('dancer_session_cookie_key', md5(random()::text))"
+echo >&2 -e "${COL}netdisco-updatedb: adding session key if none exists or it is in the older format${NC}"
+# a key in the older, 32 character format is replaced, and everyone logs in again.
+# (on stdin, to keep it out of the process list)
+SESSION_KEY="$(head -c 32 /dev/urandom | od -An -v -tx1 | tr -d ' \n')"
+if [ "${#SESSION_KEY}" -ne 64 ]; then
+  echo >&2 -e "${COL}netdisco-updatedb: could not make a session key${NC}"
+  exit 1
 fi
+"${psql[@]}" <<SQL
+INSERT INTO sessions (id, a_session) VALUES ('dancer_session_cookie_key', '${SESSION_KEY}')
+  ON CONFLICT (id) DO UPDATE SET a_session = EXCLUDED.a_session
+  WHERE sessions.a_session ~ '^[0-9a-f]{32}\$';
+SQL
+unset SESSION_KEY
 
 echo >&2 -e "${COL}netdisco-updatedb: queueing stats job${NC}"
 "${psql[@]}" -c "INSERT INTO admin (action, status) VALUES ('stats', 'queued')"
