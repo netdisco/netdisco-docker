@@ -68,6 +68,17 @@ jobs:
             echo "::endgroup::"
           done
 
+      - name: Verify Net::OpenSSH accepts the home directory
+        run: |
+          # nothing listens on port 1, so the connection fails either way; a
+          # refused directory is reported before the connection is tried
+          docker run --rm --entrypoint /home/netdisco/bin/localenv \
+            "localhost:5000/netdisco:${{ steps.args.outputs.committish }}-backend" \
+            perl -MNet::OpenSSH -e '
+              my $error = Net::OpenSSH->new("127.0.0.1", port => 1, timeout => 5)->error;
+              print "$error\n";
+              exit($error =~ /ctl_dir|home directory/ ? 1 : 0)'
+
       - name: Prepare host directories
         run: |
           mkdir -p netdisco/logs netdisco/config netdisco/nd-site-local

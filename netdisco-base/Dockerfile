@@ -174,6 +174,11 @@ RUN for tgt in /home/netdisco/perl5/bin/netdisco-*; \
       do ln -sf $tgt /home/netdisco/bin/; done && \
     ln -sf /home/netdisco/perl5/bin/localenv /home/netdisco/bin/
 
+# Net::OpenSSH refuses to keep its control sockets under a group-writable home
+# unless the sticky bit is set, as its Changes for 0.58_02 say
+# (netdisco/netdisco#1878)
+RUN chmod +t /home/netdisco
+
 USER netdisco:netdisco
 WORKDIR /home/netdisco
 ENV PATH="/home/netdisco/bin:$PATH"
