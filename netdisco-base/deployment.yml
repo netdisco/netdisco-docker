@@ -24,10 +24,10 @@ database:
 # within the nd-site-local directory.
 site_local_files: true
 
-# set to true to globally disable authentication/login.
-# the user called "guest" has full admin/port-control rights.
-# this user will be created by default on your first deploy.
-no_auth: true
+# set to true to globally disable authentication/login: everyone is then the
+# user called "guest". that user is created with full admin/port-control
+# rights if this is true at your first deploy.
+no_auth: false
 
 # --------------------
 # RECOMMENDED SETTINGS
