@@ -1,5 +1,5 @@
 [![CPAN version](https://badge.fury.io/pl/App-Netdisco.svg)](https://metacpan.org/pod/App::Netdisco)
-[![Docker Image](https://img.shields.io/badge/docker%20images-ready-blue.svg)](https://store.docker.com/community/images/netdisco/netdisco)
+[![Docker Image](https://img.shields.io/badge/docker%20images-ready-blue.svg)](https://hub.docker.com/r/netdisco/netdisco)
 [![Helm Chart](https://img.shields.io/badge/helm%20chart-available-blue.svg)](https://github.com/netdisco/helm-charts)
 
 **Netdisco** is a web-based network management tool suitable for small to very large networks. IP and MAC address data is collected into a PostgreSQL database using SNMP, CLI, or device APIs. Some of the things you can do with Netdisco:
@@ -9,7 +9,7 @@
 * Inventory your network hardware by model, vendor, software and operating system
 * Pretty pictures of your network
 
-See the demo at: [https://netdisco2-demo.herokuapp.com/](https://netdisco2-demo.herokuapp.com/)
+See the demo at: [https://netdisco-demo-jyxhs.ondigitalocean.app/](https://netdisco-demo-jyxhs.ondigitalocean.app/)
 
 Netdisco includes a lightweight web server for the interface, a backend daemon to gather data from your network, and a command line interface for troubleshooting. There is a simple configuration file in YAML format. 
 
@@ -33,7 +33,7 @@ Download `compose.yaml` and start everything:
     curl -Ls -o compose.yaml https://tinyurl.com/nd2-dockercompose
     docker compose up --detach
 
-This runs the database, backend daemon, and web frontend listening on port 5000. If you have a device using the SNMP community `public`, enter it in the Netdisco homepage and click "Discover".
+This runs the database, backend daemon, and web frontend listening on port 5000.
 
 The default configuration is available in `netdisco/config/deployment.yml`. The daemons automatically restart when you save changes to this file. Logs are available in `netdisco/logs/`.
 
@@ -43,6 +43,8 @@ The web frontend asks for a login. Create the first user, an administrator, and 
 
 Log in with it, then visit the `Admin -> User Management` menu item to add your own users. Without `-p admin`, the same command gives an existing user a new password.
 
+If you have a device using the SNMP community `public`, enter it in the Netdisco homepage and click "Discover".
+
 To run without logins, as earlier versions did by default, set `no_auth: true` in `deployment.yml` and create the user that everyone then is:
 
     docker compose exec netdisco-backend netdisco-do password -e guest -p admin
@@ -51,7 +53,7 @@ Everyone who can reach the web port is then an administrator.
 
 ###  Upgrading or Re-deploying
 
-Pull new images and recreate the containers:
+Read the [Release Notes](https://github.com/netdisco/netdisco/wiki/Release-Notes) first: some releases need changes before you upgrade. Then pull new images and recreate the containers:
 
     docker compose down
     curl -Ls --clobber -o compose.yaml https://tinyurl.com/nd2-dockercompose
@@ -59,6 +61,8 @@ Pull new images and recreate the containers:
     docker compose --profile with-pg-upgrade up --remove-orphans --force-recreate --detach
 
 Note carefully the commands used. The PostgreSQL database, and Netdisco's schema, will both be upgraded.
+
+Installs made before 2.123000 may still have `no_auth: true` in `deployment.yml`, which makes everyone who can reach the web port an administrator. To turn logins on, create an administrator with the command under [New Deployments](#new-deployments), then set `no_auth: false`.
 
 ##  When the database upgrade stops
 
@@ -116,7 +120,7 @@ Local web or backend plugins can be installed into `netdisco/nd-site-local/` as 
 
 The `NETDISCO_RO_COMMUNITY` environment variable allows you to override the default of `public` (and avoiding the need to edit the configuration file).
 
-A `/health` endpoint (suitable for container/load-balancer health probes) is available when `health_path: '/health'` is set in `deployment.yml`. The bundled demo configuration enables it; if you supply your own `deployment.yml`, add the line yourself to expose the endpoint.
+A `/health` endpoint (suitable for container/load-balancer health probes) is available when `health_path: '/health'` is set in `deployment.yml`.
 
 ##  Rebuilding
 
@@ -130,7 +134,7 @@ name of a branch works well. You can also add `NETDISCO_GIT_URL` to point to any
 This default target rebuilds only "netdisco-backend" and "netdisco-web". You can use the `standalone` target to rebuild with "netdisco-postgresql",
 or the `all` target to rebuild with both "netdisco-postgresql" and "netdisco-postgresql-13".
 
-The build images will NOT be tagged with "netdisco" prefix (they will look like "localhost:5000/netdisco:latest-web" in `docker images --tree`). To use them
+The build images will NOT be tagged with "netdisco" prefix (they will look like "localhost:5000/netdisco:HEAD-web" in `docker images --tree`). To use them
 with our Docker Compose files (as above), we have a [mix-in file](https://github.com/netdisco/netdisco-docker/raw/refs/heads/master/compose.mixin.localregistry.yaml):
 
     COMMITTISH=HEAD docker compose -f compose.yaml -f compose.mixin.localregistry.yaml up
@@ -145,7 +149,7 @@ A Helm chart for deploying these container images on Kubernetes or Red Hat OpenS
 
 We have several other pages with tips for [understanding and troubleshooting Netdisco](https://github.com/netdisco/netdisco/wiki/Troubleshooting), [tips and tricks for specific platforms](https://github.com/netdisco/netdisco/wiki/Vendor-Tips), and [all the configuration options](https://github.com/netdisco/netdisco/wiki/Configuration).
 
-You can also speak to someone in the [`#netdisco@libera`](https://kiwiirc.com/nextclient/irc.libera.chat/netdisco) IRC channel, or on the [community email list](https://lists.sourceforge.net/lists/listinfo/netdisco-users).
+You can also speak to someone in the [`#netdisco@libera`](https://web.libera.chat/#netdisco) IRC channel, or on the [community email list](https://lists.sourceforge.net/lists/listinfo/netdisco-users).
 
 ## Credits
 
