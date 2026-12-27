@@ -100,6 +100,10 @@ The following command will download and update the MAC vendor database:
 
 Each containerised Netdisco release also includes the latest MAC vendors, and automatically updates them when starting.
 
+##  Updating the MIBs
+
+The images include the MIBs. To update them, pull new images and recreate the containers, as described in [Upgrading or Re-deploying](#upgrading-or-re-deploying). Do not run `netdisco-deploy` inside a container: its changes are lost when the container is recreated.
+
 ##  Tips
 
 The [netdisco-do](https://metacpan.org/dist/App-Netdisco/view/bin/netdisco-do) utility can be run like this (or without `<action>` to get help):
