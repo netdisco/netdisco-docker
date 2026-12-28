@@ -19,8 +19,8 @@ export PGDATABASE PGHOST PGPORT PGUSER PGPASSWORD \
 # when everyone is the user "guest". otherwise the first user is made with
 # netdisco-do (see below)
 # (asked of Netdisco, so that this agrees with it on what counts as true)
-if [ -n "${NETDISCO_ADMIN_USER:-}" ] \
-  || [ "$(perl -e 'use App::Netdisco; use Dancer ":script"; print setting("no_auth") ? 1 : 0' 2>/dev/null)" = "1" ]; then
+NO_AUTH="$(perl -e 'use App::Netdisco; use Dancer ":script"; print setting("no_auth") ? 1 : 0' 2>/dev/null || true)"
+if [ -n "${NETDISCO_ADMIN_USER:-}" ] || [ "${NO_AUTH}" = "1" ]; then
   MAKE_ADMIN_USER=1
 else
   MAKE_ADMIN_USER=0
@@ -34,7 +34,12 @@ psql=( psql -X -v ON_ERROR_STOP=0 -v ON_ERROR_ROLLBACK=on )
 
 if [ -z $("${psql[@]}" -Atc "SELECT to_regclass('device')") ] \
   || [ -z $("${psql[@]}" -Atc "SELECT ip FROM device LIMIT 1") ]; then
-  TEST_TO=$(($NETDISCO_CURRENT_PG_VERSION - 1))
+  # docker-compose.yml sets the version, and the search for an older data
+  # directory needs it
+  if [ -z "${NETDISCO_CURRENT_PG_VERSION:-}" ]; then
+    echo >&2 -e "${COL}netdisco-updatedb: NETDISCO_CURRENT_PG_VERSION is not set, so no older data directory is looked for${NC}"
+  fi
+  TEST_TO=$((${NETDISCO_CURRENT_PG_VERSION:-0} - 1))
 
   if [ 13 -le $TEST_TO ]; then
     echo >&2 -e "${COL}netdisco-updatedb: finding upgrade candidate${NC}"
@@ -106,9 +111,24 @@ echo >&2 -e "${COL}netdisco-updatedb: importing OUI${NC}"
 "${psql[@]}" -f /var/lib/postgresql/netdisco-sql/netdisco-lookup-tables.sql
 
 echo >&2 -e "${COL}netdisco-updatedb: adding admin user if required and none exists${NC}"
-if [ "${DEPLOY_ADMIN_USER}" != "NO" ] && [ -z "$("${psql[@]}" -Atc "SELECT 1 FROM users WHERE admin LIMIT 1")" ]; then
+# (YES unless set, as docker-compose.yml has it)
+if [ "${DEPLOY_ADMIN_USER:-YES}" != "NO" ] && [ -z "$("${psql[@]}" -Atc "SELECT 1 FROM users WHERE admin LIMIT 1")" ]; then
   if [ "${MAKE_ADMIN_USER}" -eq 1 ]; then
-    "${psql[@]}" -c "INSERT INTO users (username, port_control, admin) VALUES ('${NETDISCO_ADMIN_USER}', true, true)"
+    # on stdin, where psql quotes the name. a user of that name is left as it is
+    MADE="$("${psql[@]}" -At -v ON_ERROR_STOP=1 -v admin_user="${NETDISCO_ADMIN_USER}" <<'SQL'
+INSERT INTO users (username, port_control, admin) VALUES (:'admin_user', true, true)
+  ON CONFLICT (username) DO NOTHING RETURNING 1;
+SQL
+)"
+    # the name is printed apart from the colors, as echo -e would read a backslash in it
+    if [ "${MADE%%$'\n'*}" != "1" ]; then
+      echo >&2 -e "${COL}netdisco-updatedb: there is no admin user, and this user exists and is not one:${NC}"
+      printf >&2 '  %s\n' "${NETDISCO_ADMIN_USER}"
+    elif [ "${NO_AUTH}" != "1" ]; then
+      echo >&2 -e "${COL}netdisco-updatedb: the new admin user has no password yet. To set one and see it,${NC}"
+      echo >&2 -e "${COL}netdisco-updatedb: run in the backend container:${NC}"
+      printf >&2 '  netdisco-do password -e %q\n' "${NETDISCO_ADMIN_USER}"
+    fi
   else
     echo >&2 -e "${COL}netdisco-updatedb: there is no admin user yet. To make one and see its password,${NC}"
     echo >&2 -e "${COL}netdisco-updatedb: run in the backend container: netdisco-do password -e admin -p admin${NC}"
@@ -123,7 +143,7 @@ if [ "${#SESSION_KEY}" -ne 64 ]; then
   echo >&2 -e "${COL}netdisco-updatedb: could not make a session key${NC}"
   exit 1
 fi
-"${psql[@]}" <<SQL
+"${psql[@]}" -v ON_ERROR_STOP=1 <<SQL
 INSERT INTO sessions (id, a_session) VALUES ('dancer_session_cookie_key', '${SESSION_KEY}')
   ON CONFLICT (id) DO UPDATE SET a_session = EXCLUDED.a_session
   WHERE sessions.a_session ~ '^[0-9a-f]{32}\$';
